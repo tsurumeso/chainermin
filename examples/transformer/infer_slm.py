@@ -1,10 +1,19 @@
+import random
 import sys
 
+import cupy as cp
 import numpy as np
 import tokenizer
 from model import SmallLanguageModel
 
 import chainermin
+
+
+def set_random_seed(seed):
+    random.seed(seed)
+    np.random.seed(seed)
+    cp.random.seed(seed)
+
 
 if __name__ == "__main__":
     # モデル設定 (学習時と同じハイパーパラメータ)
@@ -14,10 +23,12 @@ if __name__ == "__main__":
     embd_size = 1024
 
     # 生成設定
-    max_new_tokens = 256
-    temperature = 0.8
-    top_k = 20
-    repetition_penalty = 1.2
+    max_new_tokens = 512
+    temperature = 1.0
+    top_k = 40
+    repetition_penalty = 1.01
+
+    set_random_seed(0)
 
     tokenizer = tokenizer.SentencePieceTokenizer("ja_unigram_32768.model")
     model = SmallLanguageModel(

@@ -6,6 +6,7 @@ import sys
 import numpy as np
 import tokenizer
 from model import SmallLanguageModel
+from tqdm import tqdm
 
 import chainermin
 import chainermin.functions as F
@@ -21,21 +22,23 @@ def load_dataset(pattern, tokenizer, cache_path, chunk_size=10_000_000):
     chunks = []
     buf = []
     buf_len = 0
-    for file in files:
+    for file in tqdm(files):
         with open(file, "r", encoding="utf-8") as f:
             while True:
                 lines = f.readlines(chunk_size)
                 if not lines:
                     break
                 text = "".join(lines)
+                if not text.endswith("\n"):
+                    text += "\n"
                 buf.append(text)
                 buf_len += len(text)
                 if buf_len >= chunk_size:
-                    chunks.append(np.array(tokenizer.encode("\n".join(buf)), dtype=np.int32))
+                    chunks.append(np.array(tokenizer.encode("".join(buf)), dtype=np.int32))
                     buf.clear()
                     buf_len = 0
     if buf:
-        chunks.append(np.array(tokenizer.encode("\n".join(buf)), dtype=np.int32))
+        chunks.append(np.array(tokenizer.encode("".join(buf)), dtype=np.int32))
         buf.clear()
 
     dataset = np.concatenate(chunks) if chunks else np.empty(0, dtype=np.int32)
@@ -173,27 +176,27 @@ if __name__ == "__main__":
                 model.save_npz("best_model_params.npz")
                 print("New best model saved")
 
-            # プロンプトとして評価データの先頭Nトークンを使用して逐次生成を試す
-            prompt_length = 256
-            prompt = x[0, :prompt_length]
+            # # プロンプトとして評価データの先頭Nトークンを使用して逐次生成を試す
+            # prompt_length = 256
+            # prompt = x[0, :prompt_length]
 
-            prompt_text = tokenizer.decode(chainermin.backend.to_cpu(prompt))
-            sys.stdout.write(f"[Prompt]     : {prompt_text}\n")
-            sys.stdout.write("[Generated]  : ")
-            sys.stdout.flush()
+            # prompt_text = tokenizer.decode(chainermin.backend.to_cpu(prompt))
+            # sys.stdout.write(f"[Prompt]     : {prompt_text}\n")
+            # sys.stdout.write("[Generated]  : ")
+            # sys.stdout.flush()
 
-            prev_text = ""
-            for _ in range(context_length - prompt_length):
-                prompt = model.generate(
-                    start_tokens=prompt, temperature=0.8, top_k=20, repetition_penalty=1.2
-                )
+            # prev_text = ""
+            # for _ in range(context_length - prompt_length):
+            #     prompt = model.generate(
+            #         start_tokens=prompt, temperature=1.0, top_k=20, repetition_penalty=1.05
+            #     )
 
-                generated_ids = chainermin.backend.to_cpu(prompt[prompt_length:])
-                decoded_text = tokenizer.decode(generated_ids)
-                if not decoded_text.endswith("\ufffd"):
-                    sys.stdout.write(decoded_text[len(prev_text) :])
-                    sys.stdout.flush()
-                    prev_text = decoded_text
+            #     generated_ids = chainermin.backend.to_cpu(prompt[prompt_length:])
+            #     decoded_text = tokenizer.decode(generated_ids)
+            #     if not decoded_text.endswith("\ufffd"):
+            #         sys.stdout.write(decoded_text[len(prev_text) :])
+            #         sys.stdout.flush()
+            #         prev_text = decoded_text
 
-            sys.stdout.write("\n")
-            sys.stdout.flush()
+            # sys.stdout.write("\n")
+            # sys.stdout.flush()

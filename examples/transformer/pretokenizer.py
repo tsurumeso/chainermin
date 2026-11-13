@@ -1,11 +1,11 @@
 import glob
 import os
+import sys
 
 import ipadic
 import MeCab
 
 DELIMITER = "\x9e"
-INPUT_DIR = os.path.join("dataset", "training", "**", "*.txt")
 OUTPUT_FILE = "corpus_pretokenized.txt"
 
 
@@ -15,8 +15,11 @@ def build_tagger(delimiter: str) -> MeCab.Tagger:
 
 
 def main():
+    dataset_dir = sys.argv[1] if len(sys.argv) > 1 else "dataset"
+    input_dir = os.path.join(dataset_dir, "**", "*.txt")
+
     tagger = build_tagger(DELIMITER)
-    files = sorted(glob.glob(INPUT_DIR, recursive=True))
+    files = sorted(glob.glob(input_dir, recursive=True))
     suffix = f"{DELIMITER}\n"
 
     with open(OUTPUT_FILE, "w", encoding="utf-8", buffering=1024 * 1024) as out_f:

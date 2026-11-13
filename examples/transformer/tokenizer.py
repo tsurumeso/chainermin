@@ -39,7 +39,7 @@ if __name__ == "__main__":
         input="corpus_pretokenized.txt",
         model_prefix=f"ja_{model_type}_{vocab_size}",
         model_type=model_type,
-        vocab_size=32768,
+        vocab_size=vocab_size,
         num_threads=8,
         normalization_rule_name="nmt_nfkc",
         user_defined_symbols=["\n"],
