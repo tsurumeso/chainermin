@@ -25,8 +25,10 @@ if __name__ == "__main__":
     # 生成設定
     max_new_tokens = 512
     temperature = 1.0
-    top_k = 40
-    repetition_penalty = 1.01
+    top_k = 20
+    top_p = 0.95
+    repetition_penalty = 1.1
+    repeat_last_n = 64
 
     set_random_seed(0)
 
@@ -57,7 +59,9 @@ if __name__ == "__main__":
                 start_tokens=prompt,
                 temperature=temperature,
                 top_k=top_k,
+                top_p=top_p,
                 repetition_penalty=repetition_penalty,
+                repeat_last_n=repeat_last_n,
             )
 
             generated_ids = chainermin.backend.to_cpu(prompt[prompt_length:])

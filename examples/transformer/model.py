@@ -181,7 +181,15 @@ class SmallLanguageModel(chainermin.Chain):
         x = self.ln(x, n_batch_axes=2)
         return F.linear(x, self.tok_embd.W, n_batch_axes=2)
 
-    def generate(self, start_tokens, temperature=1.0, top_k=10, repetition_penalty=1.0):
+    def generate(
+        self,
+        start_tokens,
+        temperature=1.0,
+        top_k=10,
+        top_p=1.0,
+        repetition_penalty=1.0,
+        repeat_last_n=64,
+    ):
         # (1, T) の形状に変換
         curr_x = self.xp.array(start_tokens, dtype=np.int32)[None, :]
 
@@ -193,9 +201,14 @@ class SmallLanguageModel(chainermin.Chain):
         logits = logits.data
         next_token_logits = logits[:, -1, :].astype(np.float32, copy=False)
 
-        # Repetition Penalty の適用 (既出トークンのLogitを減衰)
-        if repetition_penalty != 1.0:
-            seen_tokens = self.xp.unique(x_crop)
+        # Repetition Penalty の適用 (直近 repeat_last_n トークンの Logit を減衰; <=0 のときは無効/全体)
+        if repetition_penalty != 1.0 and repeat_last_n != 0:
+            penalty_window = (
+                x_crop[:, -repeat_last_n:]
+                if (repeat_last_n is not None and repeat_last_n > 0)
+                else x_crop
+            )
+            seen_tokens = self.xp.unique(penalty_window)
             seen_logits = next_token_logits[:, seen_tokens]
             next_token_logits[:, seen_tokens] = self.xp.where(
                 seen_logits < 0,
@@ -203,19 +216,37 @@ class SmallLanguageModel(chainermin.Chain):
                 seen_logits / repetition_penalty,
             )
 
-        # Temperature スケーリング
-        if temperature != 1.0:
-            next_token_logits = next_token_logits / temperature
+        if temperature <= 0.0:
+            next_token_id = self.xp.argmax(next_token_logits, axis=-1)
+        else:
+            # Temperature スケーリング
+            if temperature != 1.0:
+                next_token_logits = next_token_logits / temperature
 
-        # Top-K サンプリング
-        if top_k is not None:
-            indices_to_remove = (
-                next_token_logits < self.xp.sort(next_token_logits, axis=-1)[:, -top_k:][:, 0:1]
-            )
-            next_token_logits[indices_to_remove] = -np.inf
+            # Top-K サンプリング
+            if top_k is not None and top_k > 0:
+                k = min(top_k, next_token_logits.shape[-1])
+                indices_to_remove = (
+                    next_token_logits < self.xp.sort(next_token_logits, axis=-1)[:, -k:][:, 0:1]
+                )
+                next_token_logits[indices_to_remove] = -np.inf
 
-        probs = F.softmax(next_token_logits, axis=-1).data
-        next_token_id = self.xp.random.choice(len(probs[0]), size=1, p=probs[0])
+            # Top-P (Nucleus) サンプリング
+            if top_p is not None and 0.0 < top_p < 1.0:
+                sorted_indices = self.xp.argsort(-next_token_logits, axis=-1)
+                sorted_logits = self.xp.take_along_axis(next_token_logits, sorted_indices, axis=-1)
+                sorted_probs = F.softmax(sorted_logits, axis=-1).data
+                cumulative_probs = self.xp.cumsum(sorted_probs, axis=-1)
+                sorted_indices_to_remove = (cumulative_probs - sorted_probs) >= top_p
+                sorted_indices_to_remove[:, 0] = False
+                indices_to_remove = self.xp.zeros_like(sorted_indices_to_remove)
+                self.xp.put_along_axis(
+                    indices_to_remove, sorted_indices, sorted_indices_to_remove, axis=-1
+                )
+                next_token_logits[indices_to_remove] = -np.inf
+
+            probs = F.softmax(next_token_logits, axis=-1).data
+            next_token_id = self.xp.random.choice(len(probs[0]), size=1, p=probs[0])
 
         # 生成されたトークンを結合
         next_token = next_token_id.reshape(1, 1).astype(np.int32)
