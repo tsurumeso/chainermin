@@ -88,6 +88,7 @@ if __name__ == "__main__":
     warmup_iters = start_iter + 100
     lr_decay_iters = start_iter + 10000
     loss_scale = 1024.0
+    max_grad_norm = 1.0
 
     dataset_dir = sys.argv[1] if len(sys.argv) > 1 else "dataset"
     tokenizer = tokenizer.SentencePieceTokenizer("ja_unigram_32768.model")
@@ -117,7 +118,7 @@ if __name__ == "__main__":
     model.to_gpu()
     # model.load_npz("best_model_params.npz")
 
-    optimizer = optimizers.AdamW(alpha=max_lr, loss_scale=loss_scale)
+    optimizer = optimizers.AdamW(alpha=max_lr, loss_scale=loss_scale, max_grad_norm=max_grad_norm)
     optimizer.setup(model)
     for name, param in model.namedparams():
         if param.ndim < 2:
@@ -146,7 +147,12 @@ if __name__ == "__main__":
 
         optimizer.update()
         avg_loss = sum_loss / accumulation_steps
-        print(f"Iteration {it + 1}, Loss: {avg_loss:.4f}, Learning Rate: {lr:.6f}")
+        print(
+            f"Iteration {it + 1}, "
+            f"Loss: {avg_loss:.4f}, "
+            f"GradNorm: {optimizer.last_grad_norm:.4f}, "
+            f"Learning Rate: {lr:.6f}"
+        )
 
         if it == 0 or (it + 1) % eval_interval != 0:
             continue
