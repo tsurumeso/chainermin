@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "cupy-cuda13x[ctk]>=14.2.0",
+    "ml-dtypes>=0.7.0",
     "numpy>=2.5.2",
 ]
 

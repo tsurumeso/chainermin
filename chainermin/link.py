@@ -1,4 +1,5 @@
 import numpy
+from ml_dtypes import bfloat16
 
 from chainermin import backend, initializers, variable
 
@@ -96,21 +97,31 @@ class Chain(Link):
 
     def save_npz(self, filename):
         params_dict = {}
+        bf16_keys = []
         for path, param in self.namedparams():
             key = path.lstrip("/")
             data = param.data
             if hasattr(data, "get"):
                 data = data.get()
+            if data.dtype == bfloat16:
+                data = data.view(numpy.uint16)
+                bf16_keys.append(key)
             params_dict[key] = data
+
+        if bf16_keys:
+            params_dict["__bf16_keys__"] = numpy.array(bf16_keys)
 
         numpy.savez(filename, **params_dict)
 
     def load_npz(self, filename):
         with numpy.load(filename) as f:
+            bf16_keys = set(f["__bf16_keys__"].tolist()) if "__bf16_keys__" in f else set()
             for path, param in self.namedparams():
                 key = path.lstrip("/")
                 if key in f:
                     loaded_data = f[key]
+                    if key in bf16_keys:
+                        loaded_data = loaded_data.view(bfloat16)
                     param.data = self._xp.array(loaded_data, dtype=param.data.dtype)
                 else:
                     print(f"Warning: {key} not found in {filename}")

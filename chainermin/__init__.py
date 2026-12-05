@@ -1,3 +1,5 @@
+from ml_dtypes import bfloat16  # NOQA
+
 from chainermin import functions  # NOQA
 from chainermin.functions import basic_math
 from chainermin import initializers  # NOQA
