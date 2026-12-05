@@ -97,7 +97,10 @@ __device__ __forceinline__ float block_reduce_max(float val, float* shared) {
     __syncthreads();
 
     // ブロック内の全スレッドが同じ最大値を受け取る
-    return shared[0];
+    // (後続のリダクションで shared[0] が上書きされる前に全スレッドの読み出し完了を保証する)
+    const float result = shared[0];
+    __syncthreads();
+    return result;
 }
 
 // ----------------------------------------------------------------------------
@@ -128,7 +131,9 @@ __device__ __forceinline__ float block_reduce_sum(float val, float* shared) {
     }
     __syncthreads();
 
-    return shared[0];
+    const float result = shared[0];
+    __syncthreads();
+    return result;
 }
 
 // ============================================================================
