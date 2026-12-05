@@ -33,4 +33,5 @@ class SoftmaxCrossEntropy(function.FunctionNode):
 
 
 def softmax_cross_entropy(x, t):
+    """Computes cross-entropy loss with softmax over unnormalized logits."""
     return SoftmaxCrossEntropy()(x, t)

@@ -4,6 +4,8 @@ from chainermin import config, variable
 
 
 class FunctionNode:
+    """Base class for differentiable operations in the computation graph."""
+
     def __call__(self, *inputs):
         inputs = [x if isinstance(x, variable.Variable) else variable.Variable(x) for x in inputs]
         in_data = [x.data for x in inputs]

@@ -54,24 +54,24 @@ def get_batch(dataset, batch_size, context_length):
     return x, y
 
 
-# learning rate decay scheduler (cosine with warmup)
+# 学習率スケジューラ (ウォームアップ付きコサイン減衰)
 def get_lr(it, max_lr, min_lr, warmup_iters, lr_decay_iters):
-    # 1) linear warmup for warmup_iters steps
+    # 1. warmup_iters ステップまで線形ウォームアップ
     if it < warmup_iters:
         return max_lr * (it + 1) / (warmup_iters + 1)
-    # 2) if it > lr_decay_iters, return min learning rate
+    # 2. lr_decay_iters を超えたら最小学習率を返す
     if it > lr_decay_iters:
         return min_lr
-    # 3) in between, use cosine decay down to min learning rate
+    # 3. その間は最小学習率までコサイン減衰させる
     decay_ratio = (it - warmup_iters) / (lr_decay_iters - warmup_iters)
     assert 0 <= decay_ratio <= 1
-    # coeff ranges 0..1
+    # 係数 coeff は 0..1 の範囲
     coeff = 0.5 * (1.0 + math.cos(math.pi * decay_ratio))
     return min_lr + coeff * (max_lr - min_lr)
 
 
 if __name__ == "__main__":
-    # Hyperparameters
+    # ハイパーパラメータ
     num_layers = 24
     num_heads = 16
     context_length = 1024
@@ -113,7 +113,7 @@ if __name__ == "__main__":
         embd_size=embd_size,
     )
 
-    # Move model parameters to GPU and convert to BF16
+    # モデルパラメータを BF16 に変換して GPU に転送
     model.to_dtype(chainermin.bfloat16)
     model.to_gpu()
     # model.load_npz("best_model_params.npz")
@@ -157,7 +157,7 @@ if __name__ == "__main__":
         if it == 0 or (it + 1) % eval_interval != 0:
             continue
 
-        # Inference: dropout disabled, no graph
+        # 推論モード: ドロップアウト無効化・計算グラフ構築なし
         with chainermin.inference_mode():
             eval_loss = 0
             for j in range(eval_iters):

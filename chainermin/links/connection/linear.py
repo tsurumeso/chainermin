@@ -5,6 +5,8 @@ from chainermin.functions.connection import linear
 
 
 class Linear(link.Link):
+    """Linear (fully-connected) layer."""
+
     def __init__(self, in_size, out_size, nobias=False, wscale=1):
         super().__init__()
         W_initializer = initializers.HeNormal(math.sqrt(wscale))

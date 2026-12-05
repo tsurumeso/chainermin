@@ -15,4 +15,5 @@ class SiLU(function.FunctionNode):
 
 
 def silu(x):
+    """Sigmoid Linear Unit (Swish) activation function."""
     return SiLU()(x)

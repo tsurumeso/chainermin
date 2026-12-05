@@ -7,19 +7,19 @@
 //   P = softmax( (Q @ K^T) * scale + causal_mask )
 //   O = P @ V
 //
-// 行列積 (Q @ K^T や P @ V) は cuBLAS の Tensor Core で非常に高速に計算できますが、
+// 行列積 (Q @ K^T や P @ V) は cuBLAS の Tensor Core で非常に高速に計算できるが、
 // その間に挟まる「スケール倍・Causal Mask 適用・Softmax」を個別の演算として実行すると、
-// 巨大な (B, H, S_q, S_kv) 行列に対して Forward / Backward 合計で 20回以上の
-// VRAM (Global Memory) 読み書きが発生し、メモリ帯域がボトルネックになります。
+// 巨大な (B, H, S_q, S_kv) 行列に対して Forward / Backward 合計で 20 回以上の
+// VRAM (Global Memory) 読み書きが発生し、メモリ帯域がボトルネックになる。
 //
-// このカーネルでは、1つの CUDA ブロック (128スレッド = 4 Warp) に Attention 行列の
-// 「1行 (長さ S_kv)」を割り当て、以下の処理を 1回のカーネル起動でインプレースに行います:
+// このカーネルでは、1 つの CUDA ブロック (128 スレッド = 4 Warp) に Attention 行列の
+// 「1 行 (長さ S_kv)」を割り当て、以下の処理を 1 回のカーネル起動でインプレースに行う:
 //   1. スケール倍 (scores * scale)
 //   2. Causal Mask (未来のトークン位置 col > row_q をマスク)
 //   3. Softmax の順伝播 / 逆伝播 (FP32 精度での Warp 並列リダクション)
 //
 // さらに S_kv <= 1024 の場合は、各スレッドが担当する要素をすべて GPU のレジスタに
-// キャッシュするため、VRAM からの読み込みが「1回のみ」で完結します。
+// キャッシュするため、VRAM からの読み込みが「1 回のみ」で完結する。
 // ============================================================================
 
 #include <cuda_bf16.h>
@@ -28,7 +28,7 @@
 // ----------------------------------------------------------------------------
 // 型変換ヘルパー (FP16 / BF16 / FP32 共通化のため)
 // 入出力が FP16 (__half) や BF16 (__nv_bfloat16) の場合でも、指数計算 (exp) や
-// 総和 (sum) の丸め誤差・オーバーフローを防ぐため、カーネル内部の計算はすべて FP32 で行います。
+// 総和 (sum) の丸め誤差・オーバーフローを防ぐため、カーネル内部の計算はすべて FP32 で行う。
 // ----------------------------------------------------------------------------
 template <typename T>
 __device__ __forceinline__ float to_float(T x) {
@@ -59,16 +59,16 @@ __device__ __forceinline__ __nv_bfloat16 from_float<__nv_bfloat16>(float x) {
 // ----------------------------------------------------------------------------
 // ブロック内での最大値リダクション (Block-wide Max Reduction)
 //
-// 1ブロック (BLOCK_SIZE スレッド) が持つそれぞれの値 `val` の中から、
-// ブロック全体の最大値を求めて全スレッドに返します。
+// 1 ブロック (BLOCK_SIZE スレッド) が持つそれぞれの値 `val` の中から、
+// ブロック全体の最大値を求めて全スレッドに返す。
 //
-// 【2段階リダクションの仕組み】
+// 【2 段階リダクションの仕組み】
 // 1. Warp 内リダクション:
-//    1 Warp (32スレッド) 内では、Shared Memory を使わずに `__shfl_xor_sync` 命令で
-//    スレッド間のレジスタを直接交換できます (offset = 16 -> 8 -> 4 -> 2 -> 1 の5ステップ)。
+//    1 Warp (32 スレッド) 内では、Shared Memory を使わずに `__shfl_xor_sync` 命令で
+//    スレッド間のレジスタを直接交換する (offset = 16 -> 8 -> 4 -> 2 -> 1 の 5 ステップ)。
 // 2. Warp 間リダクション:
 //    各 Warp の先頭スレッド (lane == 0) が Warp 内の最大値を Shared Memory に書き込み、
-//    最初の Warp (wid == 0) がそれらを集約して最終結果を `shared[0]` に格納します。
+//    最初の Warp (wid == 0) がそれらを集約して最終結果を `shared[0]` に格納する。
 // ----------------------------------------------------------------------------
 template <int BLOCK_SIZE>
 __device__ __forceinline__ float block_reduce_max(float val, float* shared) {
@@ -105,7 +105,7 @@ __device__ __forceinline__ float block_reduce_max(float val, float* shared) {
 
 // ----------------------------------------------------------------------------
 // ブロック内での総和リダクション (Block-wide Sum Reduction)
-// `block_reduce_max` と同じ手順で、ブロック全体の総和 (sum) を計算します。
+// `block_reduce_max` と同じ手順で、ブロック全体の総和 (sum) を計算する。
 // ----------------------------------------------------------------------------
 template <int BLOCK_SIZE>
 __device__ __forceinline__ float block_reduce_sum(float val, float* shared) {
@@ -146,9 +146,9 @@ __device__ __forceinline__ float block_reduce_sum(float val, float* shared) {
 //   P_j = 0                                             (j >= limit)
 //
 // テンプレート引数:
-//   T         : データ型 (__half または float)
-//   BLOCK_SIZE: 1ブロックあたりのスレッド数 (128)
-//   MAX_ITEMS : 1スレッドがレジスタに保持できる最大要素数 (8 -> 128 * 8 = 1024要素まで対応)
+//   T         : データ型 (__half / __nv_bfloat16 / float)
+//   BLOCK_SIZE: 1 ブロックあたりのスレッド数 (128)
+//   MAX_ITEMS : 1 スレッドがレジスタに保持できる最大要素数 (8 -> 128 * 8 = 1024 要素まで対応)
 // ============================================================================
 template <typename T, int BLOCK_SIZE, int MAX_ITEMS>
 __device__ void sdpa_softmax_fwd_impl(
@@ -158,16 +158,16 @@ __device__ void sdpa_softmax_fwd_impl(
     const float scale,
     const int is_causal
 ) {
-    // Warp 間通信用の Shared Memory (128スレッドなら 128/32 = 4 float 分のみ)
+    // Warp 間通信用の Shared Memory (128 スレッドなら 128/32 = 4 float 分のみ)
     __shared__ float shared[BLOCK_SIZE >> 5];
 
-    // 1ブロック = Attention 行列の 1行を担当
+    // 1 ブロック = Attention 行列の 1 行を担当
     const int row_global = blockIdx.x;   // 全体での行インデックス (0 ~ B*H*S_q - 1)
     const int row_q = row_global % S_q;  // クエリ系列内の位置 (0 ~ S_q - 1)
 
     // Causal Mask の有効列数 `limit`:
     // クエリ位置が `row_q` のとき、参照できるキー位置 `col` は `0 <= col <= row_q` のみ。
-    // `col >= limit` の未来のトークンは確率が必ず 0 になるため、VRAM からの読み込み自体を省略できます。
+    // `col >= limit` の未来のトークンは確率が必ず 0 になるため、VRAM からの読み込み自体を省略できる。
     const int limit = is_causal ? ((row_q + 1 < S_kv) ? (row_q + 1) : S_kv) : S_kv;
 
     // このブロックが担当する行の先頭ポインタ
@@ -176,8 +176,8 @@ __device__ void sdpa_softmax_fwd_impl(
     if (S_kv <= BLOCK_SIZE * MAX_ITEMS) {
         // --------------------------------------------------------------------
         // 【高速パス】S_kv <= 1024 の場合:
-        // 各スレッドが最大 MAX_ITEMS (8) 個の要素をレジスタ配列 `reg` に保持します。
-        // VRAM からの Read は最初の1回だけで済み、以降の計算はすべてレジスタ上で完結します。
+        // 各スレッドが最大 MAX_ITEMS (8) 個の要素をレジスタ配列 `reg` に保持する。
+        // VRAM からの Read は最初の 1 回だけで済み、以降の計算はすべてレジスタ上で完結する。
         // --------------------------------------------------------------------
         float reg[MAX_ITEMS];
         float thread_max = -1e38f;
@@ -224,7 +224,7 @@ __device__ void sdpa_softmax_fwd_impl(
     } else {
         // --------------------------------------------------------------------
         // 【汎用パス】S_kv > 1024 の場合:
-        // レジスタ配列に収まらない長い系列長では、VRAM を走査して計算します。
+        // レジスタ配列に収まらない長い系列長では、VRAM を走査して計算する。
         // --------------------------------------------------------------------
         float thread_max = -1e38f;
         for (int col = threadIdx.x; col < limit; col += BLOCK_SIZE) {
@@ -264,7 +264,7 @@ __device__ void sdpa_softmax_fwd_impl(
 //   dS[col] = P[col] * (dP[col] - row_dot) * scale   (col < limit)
 //   dS[col] = 0                                      (col >= limit)
 //
-// 入力の `dp` バッファをそのまま出力 `dS` で上書き (インプレース更新) します。
+// 入力の `dp` バッファをそのまま出力 `dS` で上書き (インプレース更新) する。
 // ============================================================================
 template <typename T, int BLOCK_SIZE, int MAX_ITEMS>
 __device__ void sdpa_softmax_bwd_impl(
@@ -287,7 +287,7 @@ __device__ void sdpa_softmax_bwd_impl(
     if (S_kv <= BLOCK_SIZE * MAX_ITEMS) {
         // --------------------------------------------------------------------
         // 【高速パス】S_kv <= 1024 の場合:
-        // P と dP をレジスタに1回だけ読み込み、内積 sum(P * dP) を求めて dS を書き戻します。
+        // P と dP をレジスタに 1 回だけ読み込み、内積 sum(P * dP) を求めて dS を書き戻す。
         // --------------------------------------------------------------------
         float reg_p[MAX_ITEMS];
         float reg_dp[MAX_ITEMS];

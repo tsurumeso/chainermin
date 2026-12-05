@@ -21,6 +21,7 @@ class Dropout(function.FunctionNode):
 
 
 def dropout(x, ratio=0.5):
+    """Randomly zeros elements of the input with the given probability during training."""
     if config._inference_mode:
         return x
     return Dropout(ratio)(x)

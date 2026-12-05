@@ -20,4 +20,5 @@ class Softmax(function.FunctionNode):
 
 
 def softmax(x, axis=1):
+    """Softmax activation function along the given axis."""
     return Softmax(axis=axis)(x)

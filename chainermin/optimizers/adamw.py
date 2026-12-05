@@ -6,6 +6,8 @@ from chainermin import backend, optimizer
 
 
 class AdamW(optimizer.Optimizer):
+    """AdamW optimization algorithm with decoupled weight decay."""
+
     def __init__(
         self,
         alpha=0.001,

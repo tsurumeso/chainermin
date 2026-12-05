@@ -16,4 +16,5 @@ class MeanSquaredError(function.FunctionNode):
 
 
 def mean_squared_error(y, t):
+    """Mean squared error loss function."""
     return MeanSquaredError()(y, t)

@@ -12,4 +12,5 @@ class ReLU(function.FunctionNode):
 
 
 def relu(x):
+    """Rectified Linear Unit activation function."""
     return ReLU()(x)

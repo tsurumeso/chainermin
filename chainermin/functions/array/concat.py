@@ -4,7 +4,7 @@ from chainermin import backend, function
 
 
 class Concat(function.FunctionNode):
-    # concat along the channel dimension by default
+    # デフォルトではチャネル次元に沿って結合する
     def __init__(self, axis=1):
         self.axis = axis
 

@@ -26,6 +26,7 @@ class LinearFunction(function.FunctionNode):
 
 
 def linear(x, W, b=None, n_batch_axes=1):
+    """Linear transformation function."""
     if n_batch_axes <= 0:
         raise ValueError("n_batch_axes should be greater than 0.")
     if n_batch_axes > 1:

@@ -5,6 +5,8 @@ from chainermin import backend
 
 
 class VariableNode:
+    """Graph node holding weak reference and metadata for a Variable."""
+
     def __init__(self, variable):
         self._variable = weakref.ref(variable)
         self._data = None
@@ -52,6 +54,8 @@ class VariableNode:
 
 
 class Variable:
+    """Array with automatic differentiation support."""
+
     def __init__(self, data, grad=None):
         self._data = data
         self._node = VariableNode(self)

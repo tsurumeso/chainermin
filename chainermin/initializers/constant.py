@@ -4,6 +4,8 @@ from chainermin import initializer
 
 
 class Constant(initializer.Initializer):
+    """Initializes an array with a constant value."""
+
     def __init__(self, fill_value=0, dtype=None):
         self.fill_value = fill_value
         super().__init__(dtype)

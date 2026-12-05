@@ -10,4 +10,5 @@ class Accuracy(function.FunctionNode):
 
 
 def accuracy(y, t):
+    """Computes classification accuracy from logits and target labels."""
     return Accuracy()(y, t)

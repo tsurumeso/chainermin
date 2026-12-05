@@ -4,6 +4,8 @@ from chainermin import initializer
 
 
 class Normal(initializer.Initializer):
+    """Initializes an array with a normal distribution."""
+
     def __init__(self, scale=1.0, dtype=None):
         self.scale = scale
         super().__init__(dtype)
@@ -14,6 +16,8 @@ class Normal(initializer.Initializer):
 
 
 class HeNormal(initializer.Initializer):
+    """Initializes an array with He normal scaling."""
+
     def __init__(self, scale=1.0, dtype=None):
         self.scale = scale
         super().__init__(dtype)

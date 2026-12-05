@@ -5,6 +5,8 @@ from chainermin import backend, initializers, variable
 
 
 class Link:
+    """Base class for parameterized layers."""
+
     def __init__(self, **params):
         self._params = []
         self._xp = numpy
@@ -57,6 +59,8 @@ class Link:
 
 
 class Chain(Link):
+    """Composable container of child Link objects."""
+
     def __init__(self, **links):
         super().__init__()
         self._children = []

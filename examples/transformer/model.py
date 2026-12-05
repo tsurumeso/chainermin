@@ -34,6 +34,7 @@ class RoPE(chainermin.function.FunctionNode):
 
 
 def rope(x, cos, sin):
+    """Applies Rotary Position Embedding to the input tensor."""
     return RoPE(cos, sin)(x)
 
 
@@ -44,7 +45,7 @@ class MultiHeadAttention(chainermin.Chain):
         super().__init__()
         self.num_heads = num_heads
         self.head_size = head_size
-        # 各ヘッド分の重みを1つの Linear に統合
+        # 各ヘッド分の重みを 1 つの Linear に統合
         self.key = L.Linear(embd_size, embd_size, nobias=True)
         self.query = L.Linear(embd_size, embd_size, nobias=True)
         self.value = L.Linear(embd_size, embd_size, nobias=True)
@@ -167,13 +168,13 @@ class SmallLanguageModel(chainermin.Chain):
         self.context_length = context_length
 
     def __call__(self, x):
-        # Token embeddings (positional information is injected via RoPE in each block)
+        # トークン埋め込み (位置情報は各ブロックの RoPE で付与)
         x = self.tok_embd(x)
 
-        # Dropout after embeddings
+        # 埋め込み後のドロップアウト
         x = F.dropout(x, ratio=0.1)
 
-        # Stacked decoder blocks
+        # デコーダブロックを積層
         for idx in range(self.num_layers):
             block = getattr(self, f"block_{idx}")
             x = block(x)

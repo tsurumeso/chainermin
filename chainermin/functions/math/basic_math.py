@@ -26,6 +26,7 @@ class AddConstant(function.FunctionNode):
 
 
 def add(lhs, rhs):
+    """Element-wise addition."""
     if isinstance(rhs, variable.Variable):
         return Add()(lhs, rhs)
     return AddConstant(rhs)(lhs)
@@ -43,6 +44,7 @@ class Div(function.FunctionNode):
 
 
 def div(lhs, rhs):
+    """Element-wise true division."""
     if isinstance(rhs, variable.Variable):
         return Div()(lhs, rhs)
     return MulConstant(1.0 / rhs)(lhs)
@@ -62,6 +64,7 @@ class DivFromConstant(function.FunctionNode):
 
 
 def rdiv(lhs, rhs):
+    """Reflected element-wise true division (rhs / lhs)."""
     if isinstance(rhs, variable.Variable):
         return Div()(rhs, lhs)
     return DivFromConstant(rhs)(lhs)
@@ -90,6 +93,7 @@ class MulConstant(function.FunctionNode):
 
 
 def mul(lhs, rhs):
+    """Element-wise multiplication."""
     if isinstance(rhs, variable.Variable):
         return Mul()(lhs, rhs)
     return MulConstant(rhs)(lhs)
@@ -123,6 +127,7 @@ class PowVarConst(function.FunctionNode):
 
 
 def pow(lhs, rhs):
+    """Element-wise exponentiation."""
     if numpy.isscalar(rhs):
         return PowVarConst(rhs)(lhs)
     return PowVarVar()(lhs, rhs)
@@ -144,6 +149,7 @@ class PowConstVar(function.FunctionNode):
 
 
 def rpow(lhs, rhs):
+    """Reflected element-wise exponentiation (rhs ** lhs)."""
     if numpy.isscalar(rhs):
         return PowConstVar(rhs)(lhs)
     return PowVarVar()(rhs, lhs)
@@ -171,6 +177,7 @@ class SubConstant(function.FunctionNode):
 
 
 def sub(lhs, rhs):
+    """Element-wise subtraction."""
     if isinstance(rhs, variable.Variable):
         return Sub()(lhs, rhs)
     return SubConstant(rhs)(lhs)
@@ -189,20 +196,24 @@ class SubFromConstant(function.FunctionNode):
 
 
 def rsub(lhs, rhs):
+    """Reflected element-wise subtraction (rhs - lhs)."""
     if isinstance(rhs, variable.Variable):
         return Sub()(rhs, lhs)
     return SubFromConstant(rhs)(lhs)
 
 
 def matmul(self, rhs):  # lhs @ rhs
+    """Matrix multiplication operator (lhs @ rhs)."""
     return chainermin.functions.matmul(self, rhs)
 
 
 def rmatmul(self, rhs):  # rhs @ lhs
+    """Reflected matrix multiplication operator (rhs @ lhs)."""
     return chainermin.functions.matmul(rhs, self)
 
 
 def install_variable_arithmetics():
+    """Bind arithmetic operators onto Variable."""
     variable.Variable.__add__ = add
     variable.Variable.__radd__ = add
     variable.Variable.__div__ = div

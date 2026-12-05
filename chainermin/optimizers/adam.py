@@ -6,6 +6,8 @@ from chainermin import backend, optimizer
 
 
 class Adam(optimizer.Optimizer):
+    """Adam optimization algorithm."""
+
     def __init__(
         self,
         alpha=0.001,

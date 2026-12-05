@@ -2,6 +2,8 @@ import numpy
 
 
 class Initializer:
+    """Base class for parameter initializers."""
+
     def __init__(self, dtype=None):
         self.dtype = dtype
 
@@ -10,6 +12,7 @@ class Initializer:
 
 
 def get_fans(shape):
+    """Return (fan_in, fan_out) for a weight tensor shape."""
     if not isinstance(shape, tuple):
         raise TypeError("shape must be tuple")
 

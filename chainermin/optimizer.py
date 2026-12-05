@@ -7,6 +7,8 @@ from chainermin import backend
 
 
 class Optimizer:
+    """Base class for parameter optimizers."""
+
     def __init__(self, loss_scale=1.0, max_grad_norm=None):
         self.loss_scale = loss_scale
         self.max_grad_norm = max_grad_norm

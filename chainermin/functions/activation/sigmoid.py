@@ -12,4 +12,5 @@ class Sigmoid(function.FunctionNode):
 
 
 def sigmoid(x):
+    """Element-wise logistic sigmoid function."""
     return Sigmoid()(x)
