@@ -9,12 +9,13 @@ class Where(function.FunctionNode):
         xp = backend.get_array_module(*inputs)
         x, y = inputs
         condition = self.condition
-        return (xp.where(condition, x, y),)
+        return (xp.where(condition, x, y).astype(x.dtype, copy=False),)
 
     def backward(self, inputs, grad_outputs):
         xp = backend.get_array_module(*grad_outputs)
-        gx = xp.where(self.condition, grad_outputs[0], 0)
-        gy = xp.where(self.condition, 0, grad_outputs[0])
+        gy0 = grad_outputs[0]
+        gx = xp.where(self.condition, gy0, 0).astype(gy0.dtype, copy=False)
+        gy = xp.where(self.condition, 0, gy0).astype(gy0.dtype, copy=False)
         return gx, gy
 
 
