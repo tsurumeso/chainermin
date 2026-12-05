@@ -87,7 +87,7 @@ if __name__ == "__main__":
     min_lr = 3e-5
     warmup_iters = start_iter + 100
     lr_decay_iters = start_iter + 10000
-    loss_scale = 1024.0
+    loss_scale = 1.0
     max_grad_norm = 1.0
 
     dataset_dir = sys.argv[1] if len(sys.argv) > 1 else "dataset"
@@ -113,8 +113,8 @@ if __name__ == "__main__":
         embd_size=embd_size,
     )
 
-    # Move model parameters to GPU and convert to FP16
-    model.to_dtype(np.float16)
+    # Move model parameters to GPU and convert to BF16
+    model.to_dtype(chainermin.bfloat16)
     model.to_gpu()
     # model.load_npz("best_model_params.npz")
 
@@ -143,7 +143,7 @@ if __name__ == "__main__":
             del y, y_flat
 
             loss.backward(loss_scale=loss_scale / accumulation_steps)
-            sum_loss += loss.data
+            sum_loss += loss.data.astype(np.float32)
 
         optimizer.update()
         avg_loss = sum_loss / accumulation_steps
@@ -172,7 +172,7 @@ if __name__ == "__main__":
                 loss = F.softmax_cross_entropy(y_flat, t_flat)
                 del y, y_flat
 
-                eval_loss += loss.data
+                eval_loss += loss.data.astype(np.float32)
 
             eval_loss /= eval_iters
             print(f"Evaluation Loss: {eval_loss:.4f}")

@@ -40,7 +40,7 @@ if __name__ == "__main__":
         num_heads=num_heads,
         embd_size=embd_size,
     )
-    model.to_dtype(np.float16)
+    model.to_dtype(chainermin.bfloat16)
     model.to_gpu()
     model.load_npz("best_model_params.npz")
 
