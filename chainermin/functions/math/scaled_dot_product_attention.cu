@@ -22,12 +22,13 @@
 // キャッシュするため、VRAM からの読み込みが「1回のみ」で完結します。
 // ============================================================================
 
+#include <cuda_bf16.h>
 #include <cuda_fp16.h>
 
 // ----------------------------------------------------------------------------
-// 型変換ヘルパー (FP16 / FP32 共通化のため)
-// 入出力が FP16 (__half) の場合でも、指数計算 (exp) や総和 (sum) の丸め誤差・
-// オーバーフローを防ぐため、カーネル内部の計算はすべて FP32 (float) で行います。
+// 型変換ヘルパー (FP16 / BF16 / FP32 共通化のため)
+// 入出力が FP16 (__half) や BF16 (__nv_bfloat16) の場合でも、指数計算 (exp) や
+// 総和 (sum) の丸め誤差・オーバーフローを防ぐため、カーネル内部の計算はすべて FP32 で行います。
 // ----------------------------------------------------------------------------
 template <typename T>
 __device__ __forceinline__ float to_float(T x) {
@@ -37,6 +38,10 @@ template <>
 __device__ __forceinline__ float to_float<__half>(__half x) {
     return __half2float(x);
 }
+template <>
+__device__ __forceinline__ float to_float<__nv_bfloat16>(__nv_bfloat16 x) {
+    return __bfloat162float(x);
+}
 
 template <typename T>
 __device__ __forceinline__ T from_float(float x) {
@@ -45,6 +50,10 @@ __device__ __forceinline__ T from_float(float x) {
 template <>
 __device__ __forceinline__ __half from_float<__half>(float x) {
     return __float2half(x);
+}
+template <>
+__device__ __forceinline__ __nv_bfloat16 from_float<__nv_bfloat16>(float x) {
+    return __float2bfloat16(x);
 }
 
 // ----------------------------------------------------------------------------
@@ -337,6 +346,12 @@ extern "C" __global__ void sdpa_softmax_fwd_fp16(
     sdpa_softmax_fwd_impl<__half, 128, 8>(scores, S_q, S_kv, scale, is_causal);
 }
 
+extern "C" __global__ void sdpa_softmax_fwd_bf16(
+    __nv_bfloat16* __restrict__ scores, int S_q, int S_kv, float scale, int is_causal
+) {
+    sdpa_softmax_fwd_impl<__nv_bfloat16, 128, 8>(scores, S_q, S_kv, scale, is_causal);
+}
+
 extern "C" __global__ void sdpa_softmax_fwd_fp32(
     float* __restrict__ scores, int S_q, int S_kv, float scale, int is_causal
 ) {
@@ -347,6 +362,12 @@ extern "C" __global__ void sdpa_softmax_bwd_fp16(
     const __half* __restrict__ probs, __half* __restrict__ dp, int S_q, int S_kv, float scale, int is_causal
 ) {
     sdpa_softmax_bwd_impl<__half, 128, 8>(probs, dp, S_q, S_kv, scale, is_causal);
+}
+
+extern "C" __global__ void sdpa_softmax_bwd_bf16(
+    const __nv_bfloat16* __restrict__ probs, __nv_bfloat16* __restrict__ dp, int S_q, int S_kv, float scale, int is_causal
+) {
+    sdpa_softmax_bwd_impl<__nv_bfloat16, 128, 8>(probs, dp, S_q, S_kv, scale, is_causal);
 }
 
 extern "C" __global__ void sdpa_softmax_bwd_fp32(

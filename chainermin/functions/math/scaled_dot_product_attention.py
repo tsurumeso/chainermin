@@ -2,8 +2,10 @@ import math
 from pathlib import Path
 
 import numpy as np
+from ml_dtypes import bfloat16
 
 from chainermin import backend, config, function
+from chainermin.functions.math.matmul import _batched_matmul
 
 _CU_PATH = Path(__file__).with_name("scaled_dot_product_attention.cu")
 _raw_module = None
@@ -17,6 +19,14 @@ def _get_kernel(name):
             _raw_module = backend.cupy.RawModule(code=_CU_PATH.read_text(encoding="utf-8"))
         _kernels[name] = _raw_module.get_function(name)
     return _kernels[name]
+
+
+def _kernel_suffix(dtype):
+    if dtype == np.float16:
+        return "fp16"
+    if dtype == bfloat16:
+        return "bf16"
+    return "fp32"
 
 
 class ScaledDotProductAttention(function.FunctionNode):
@@ -42,13 +52,12 @@ class ScaledDotProductAttention(function.FunctionNode):
         return (out,)
 
     def _forward_gpu(self, xp, q, k, v, scale):
-        scores = xp.matmul(q, xp.swapaxes(k, -1, -2))
+        scores = _batched_matmul(xp, q, xp.swapaxes(k, -1, -2))
         if not scores.flags.c_contiguous:
             scores = xp.ascontiguousarray(scores)
         S_q, S_kv = scores.shape[-2], scores.shape[-1]
         n_rows = scores.size // S_kv
-        kernel_name = "sdpa_softmax_fwd_fp16" if q.dtype == np.float16 else "sdpa_softmax_fwd_fp32"
-        kernel = _get_kernel(kernel_name)
+        kernel = _get_kernel(f"sdpa_softmax_fwd_{_kernel_suffix(q.dtype)}")
         kernel(
             (n_rows,),
             (128,),
@@ -62,7 +71,7 @@ class ScaledDotProductAttention(function.FunctionNode):
         )
         if not config._inference_mode:
             self._probs = scores
-        out = xp.matmul(scores, v)
+        out = _batched_matmul(xp, scores, v)
         return (out,)
 
     def _backward_cpu(self, xp, q, k, v, gy, scale):
@@ -86,14 +95,13 @@ class ScaledDotProductAttention(function.FunctionNode):
     def _backward_gpu(self, xp, q, k, v, gy, scale):
         probs = self._probs
         self._probs = None
-        dv = xp.matmul(xp.swapaxes(probs, -1, -2), gy)
-        dp = xp.matmul(gy, xp.swapaxes(v, -1, -2))
+        dv = _batched_matmul(xp, xp.swapaxes(probs, -1, -2), gy)
+        dp = _batched_matmul(xp, gy, xp.swapaxes(v, -1, -2))
         if not dp.flags.c_contiguous:
             dp = xp.ascontiguousarray(dp)
         S_q, S_kv = dp.shape[-2], dp.shape[-1]
         n_rows = dp.size // S_kv
-        kernel_name = "sdpa_softmax_bwd_fp16" if q.dtype == np.float16 else "sdpa_softmax_bwd_fp32"
-        kernel = _get_kernel(kernel_name)
+        kernel = _get_kernel(f"sdpa_softmax_bwd_{_kernel_suffix(q.dtype)}")
         kernel(
             (n_rows,),
             (128,),
@@ -107,8 +115,8 @@ class ScaledDotProductAttention(function.FunctionNode):
             ),
         )
         del probs
-        dq = xp.matmul(dp, k)
-        dk = xp.matmul(xp.swapaxes(dp, -1, -2), q)
+        dq = _batched_matmul(xp, dp, k)
+        dk = _batched_matmul(xp, xp.swapaxes(dp, -1, -2), q)
         return dq, dk, dv
 
     def forward(self, inputs):
@@ -117,7 +125,7 @@ class ScaledDotProductAttention(function.FunctionNode):
         xp = backend.get_array_module(q, k, v)
         scale = float(1.0 / math.sqrt(q.shape[-1])) if self.scale is None else float(self.scale)
 
-        if xp is backend.cupy and q.dtype in (np.float16, np.float32):
+        if xp is backend.cupy and q.dtype in (np.float16, bfloat16, np.float32):
             return self._forward_gpu(xp, q, k, v, scale)
         return self._forward_cpu(xp, q, k, v, scale)
 
@@ -127,7 +135,7 @@ class ScaledDotProductAttention(function.FunctionNode):
         xp = backend.get_array_module(q, k, v, gy)
         scale = float(1.0 / math.sqrt(q.shape[-1])) if self.scale is None else float(self.scale)
 
-        if xp is backend.cupy and q.dtype in (np.float16, np.float32):
+        if xp is backend.cupy and q.dtype in (np.float16, bfloat16, np.float32):
             return self._backward_gpu(xp, q, k, v, gy, scale)
         return self._backward_cpu(xp, q, k, v, gy, scale)
 
