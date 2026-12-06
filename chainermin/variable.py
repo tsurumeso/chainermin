@@ -168,6 +168,9 @@ class Variable:
     def zerograd(self):
         self.grad.fill(0)
 
+    def __getitem__(self, slices):
+        return chainermin.functions.get_item(self, slices)
+
     def reshape(self, *shape):
         if len(shape) == 1 and isinstance(shape[0], (tuple, list)):
             shape = shape[0]
