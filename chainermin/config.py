@@ -11,8 +11,9 @@ class inference_mode:
 
     def __enter__(self):
         global _inference_mode
+        self._prev = _inference_mode
         _inference_mode = True
 
     def __exit__(self, *exc):
         global _inference_mode
-        _inference_mode = False
+        _inference_mode = self._prev
