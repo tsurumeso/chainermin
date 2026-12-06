@@ -41,10 +41,11 @@ def rope(x, cos, sin):
 class MultiHeadAttention(chainermin.Chain):
     """Multi-head causal self-attention (single matmul formulation)."""
 
-    def __init__(self, num_heads, embd_size, head_size):
+    def __init__(self, num_heads, embd_size, head_size, dropout_ratio=0.1):
         super().__init__()
         self.num_heads = num_heads
         self.head_size = head_size
+        self.dropout_ratio = dropout_ratio
         # 各ヘッド分の重みを 1 つの Linear に統合
         self.key = L.Linear(embd_size, embd_size, nobias=True)
         self.query = L.Linear(embd_size, embd_size, nobias=True)
@@ -117,16 +118,17 @@ class MultiHeadAttention(chainermin.Chain):
         # (B, H, T, d) -> (B, T, H*d) = (B, T, embd_size)
         out = out.transpose(0, 2, 1, 3).reshape(B, T, -1)
         out = self.proj(out, n_batch_axes=2)
-        out = F.dropout(out, ratio=0.1)
+        out = F.dropout(out, ratio=self.dropout_ratio)
         return out
 
 
 class FeedForward(chainermin.Chain):
     """SwiGLU feed-forward network."""
 
-    def __init__(self, embd_size):
+    def __init__(self, embd_size, dropout_ratio=0.1):
         super().__init__()
         hidden_size = int(4 * embd_size * 2 / 3)
+        self.dropout_ratio = dropout_ratio
         self.w_gate = L.Linear(embd_size, hidden_size, nobias=True)
         self.w_up = L.Linear(embd_size, hidden_size, nobias=True)
         self.w_down = L.Linear(hidden_size, embd_size, nobias=True)
@@ -135,19 +137,19 @@ class FeedForward(chainermin.Chain):
         gate = F.silu(self.w_gate(x, n_batch_axes=2))
         up = self.w_up(x, n_batch_axes=2)
         x = self.w_down(gate * up, n_batch_axes=2)
-        x = F.dropout(x, ratio=0.1)
+        x = F.dropout(x, ratio=self.dropout_ratio)
         return x
 
 
 class DecoderBlock(chainermin.Chain):
     """Decoder block: causal self-attention followed by feed-forward."""
 
-    def __init__(self, num_heads, embd_size):
+    def __init__(self, num_heads, embd_size, dropout_ratio=0.1):
         super().__init__()
         head_size = embd_size // num_heads
         assert head_size * num_heads == embd_size, "embd_size must be divisible by num_heads"
-        self.sa = MultiHeadAttention(num_heads, embd_size, head_size)
-        self.ffwd = FeedForward(embd_size)
+        self.sa = MultiHeadAttention(num_heads, embd_size, head_size, dropout_ratio=dropout_ratio)
+        self.ffwd = FeedForward(embd_size, dropout_ratio=dropout_ratio)
         self.ln1 = L.LayerNormalization(embd_size)
         self.ln2 = L.LayerNormalization(embd_size)
 
@@ -157,106 +159,18 @@ class DecoderBlock(chainermin.Chain):
         return x
 
 
-class SmallLanguageModel(chainermin.Chain):
-    """GPT-style small language model."""
+class TransformerStack(chainermin.Chain):
+    """Stack of causal Transformer blocks with final layer normalization."""
 
-    def __init__(self, vocab_size, context_length, num_layers, num_heads, embd_size):
+    def __init__(self, num_layers, num_heads, embd_size, dropout_ratio=0.1):
         super().__init__()
-        self.tok_embd = L.EmbedID(vocab_size, embd_size, wscale=0.02)
+        self.num_layers = num_layers
         for idx in range(num_layers):
-            layer_name = f"block_{idx}"
-            layer = DecoderBlock(num_heads, embd_size)
-            setattr(self, layer_name, layer)
+            setattr(self, f"block_{idx}", DecoderBlock(num_heads, embd_size, dropout_ratio))
         self.ln = L.LayerNormalization(embd_size)
 
-        self.num_layers = num_layers
-        self.context_length = context_length
-
     def __call__(self, x):
-        # トークン埋め込み (位置情報は各ブロックの RoPE で付与)
-        x = self.tok_embd(x)
-
-        # 埋め込み後のドロップアウト
-        x = F.dropout(x, ratio=0.1)
-
-        # デコーダブロックを積層
         for idx in range(self.num_layers):
             block = getattr(self, f"block_{idx}")
             x = block(x)
-
-        x = self.ln(x, n_batch_axes=2)
-        return F.linear(x, self.tok_embd.W, n_batch_axes=2)
-
-    def generate(
-        self,
-        start_tokens,
-        temperature=1.0,
-        top_k=10,
-        top_p=1.0,
-        repetition_penalty=1.0,
-        repeat_last_n=64,
-    ):
-        # (1, T) の形状に変換
-        curr_x = self.xp.array(start_tokens, dtype=np.int32)[None, :]
-
-        # context_length を超えないように末尾をクロップ
-        x_crop = curr_x[:, -self.context_length :]
-        logits = self(x_crop)
-
-        # 最後のステップの Logits を取得 (確率計算の精度維持のため float32 にキャスト)
-        logits = logits.data
-        next_token_logits = logits[:, -1, :].astype(np.float32, copy=False)
-
-        # Repetition Penalty の適用 (直近 repeat_last_n トークンの Logit を減衰; <=0 のときは無効/全体)
-        if repetition_penalty != 1.0 and repeat_last_n != 0:
-            penalty_window = (
-                x_crop[:, -repeat_last_n:]
-                if (repeat_last_n is not None and repeat_last_n > 0)
-                else x_crop
-            )
-            seen_tokens = self.xp.unique(penalty_window)
-            seen_logits = next_token_logits[:, seen_tokens]
-            next_token_logits[:, seen_tokens] = self.xp.where(
-                seen_logits < 0,
-                seen_logits * repetition_penalty,
-                seen_logits / repetition_penalty,
-            )
-
-        if temperature <= 0.0:
-            next_token_id = self.xp.argmax(next_token_logits, axis=-1)
-        else:
-            # Temperature スケーリング
-            if temperature != 1.0:
-                next_token_logits = next_token_logits / temperature
-
-            # Top-K サンプリング
-            if top_k is not None and top_k > 0:
-                k = min(top_k, next_token_logits.shape[-1])
-                indices_to_remove = (
-                    next_token_logits < self.xp.sort(next_token_logits, axis=-1)[:, -k:][:, 0:1]
-                )
-                next_token_logits[indices_to_remove] = -np.inf
-
-            # Top-P (Nucleus) サンプリング
-            if top_p is not None and 0.0 < top_p < 1.0:
-                sorted_indices = self.xp.argsort(-next_token_logits, axis=-1)
-                sorted_logits = self.xp.take_along_axis(next_token_logits, sorted_indices, axis=-1)
-                sorted_probs = F.softmax(sorted_logits, axis=-1).data
-                cumulative_probs = self.xp.cumsum(sorted_probs, axis=-1)
-                sorted_indices_to_remove = (cumulative_probs - sorted_probs) >= top_p
-                sorted_indices_to_remove[:, 0] = False
-                indices_to_remove = self.xp.zeros_like(sorted_indices_to_remove)
-                self.xp.put_along_axis(
-                    indices_to_remove, sorted_indices, sorted_indices_to_remove, axis=-1
-                )
-                next_token_logits[indices_to_remove] = -np.inf
-
-            probs = F.softmax(next_token_logits, axis=-1).data
-            next_token_id = self.xp.random.choice(len(probs[0]), size=1, p=probs[0])
-
-        # 生成されたトークンを結合
-        next_token = next_token_id.reshape(1, 1).astype(np.int32)
-        curr_x = self.xp.concatenate([curr_x, next_token], axis=1)
-
-        # (T_new,) の 1D 配列を返す
-        return curr_x[0]
+        return self.ln(x, n_batch_axes=2)

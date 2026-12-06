@@ -5,7 +5,7 @@ import sys
 
 import numpy as np
 import tokenizer
-from model import SmallLanguageModel
+from gpt import GPT
 from tqdm import tqdm
 
 import chainermin
@@ -105,7 +105,7 @@ if __name__ == "__main__":
 
     print(f"Vocabulary size: {tokenizer.vocab_size}")
 
-    model = SmallLanguageModel(
+    model = GPT(
         vocab_size=tokenizer.vocab_size,
         context_length=context_length,
         num_layers=num_layers,
@@ -116,7 +116,7 @@ if __name__ == "__main__":
     # モデルパラメータを BF16 に変換して GPU に転送
     model.to_dtype(chainermin.bfloat16)
     model.to_gpu()
-    # model.load_npz("best_model_params.npz")
+    # model.load_npz("best_gpt_params.npz")
 
     optimizer = optimizers.AdamW(alpha=max_lr, loss_scale=loss_scale, max_grad_norm=max_grad_norm)
     optimizer.setup(model)
@@ -179,30 +179,5 @@ if __name__ == "__main__":
 
             if eval_loss < best_loss:
                 best_loss = eval_loss
-                model.save_npz("best_model_params.npz")
+                model.save_npz("best_gpt_params.npz")
                 print("New best model saved")
-
-            # # プロンプトとして評価データの先頭Nトークンを使用して逐次生成を試す
-            # prompt_length = 256
-            # prompt = x[0, :prompt_length]
-
-            # prompt_text = tokenizer.decode(chainermin.backend.to_cpu(prompt))
-            # sys.stdout.write(f"[Prompt]     : {prompt_text}\n")
-            # sys.stdout.write("[Generated]  : ")
-            # sys.stdout.flush()
-
-            # prev_text = ""
-            # for _ in range(context_length - prompt_length):
-            #     prompt = model.generate(
-            #         start_tokens=prompt, temperature=1.0, top_k=20, repetition_penalty=1.05
-            #     )
-
-            #     generated_ids = chainermin.backend.to_cpu(prompt[prompt_length:])
-            #     decoded_text = tokenizer.decode(generated_ids)
-            #     if not decoded_text.endswith("\ufffd"):
-            #         sys.stdout.write(decoded_text[len(prev_text) :])
-            #         sys.stdout.flush()
-            #         prev_text = decoded_text
-
-            # sys.stdout.write("\n")
-            # sys.stdout.flush()
