@@ -4,6 +4,7 @@ from layers import DecoderBlock
 import chainermin
 import chainermin.functions as F
 import chainermin.links as L
+from chainermin import initializers
 
 
 class GPT(chainermin.Chain):
@@ -11,7 +12,7 @@ class GPT(chainermin.Chain):
 
     def __init__(self, vocab_size, context_length, num_layers, num_heads, embd_size):
         super().__init__()
-        self.tok_embd = L.EmbedID(vocab_size, embd_size, wscale=0.02)
+        self.tok_embd = L.EmbedID(vocab_size, embd_size, initialW=initializers.Normal(0.02))
         for idx in range(num_layers):
             layer_name = f"block_{idx}"
             layer = DecoderBlock(num_heads, embd_size)

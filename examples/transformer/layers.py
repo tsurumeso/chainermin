@@ -5,6 +5,7 @@ import numpy as np
 import chainermin
 import chainermin.functions as F
 import chainermin.links as L
+from chainermin import initializers
 
 
 class RoPE(chainermin.function.FunctionNode):
@@ -47,10 +48,11 @@ class MultiHeadAttention(chainermin.Chain):
         self.head_size = head_size
         self.dropout_ratio = dropout_ratio
         # 各ヘッド分の重みを 1 つの Linear に統合
-        self.key = L.Linear(embd_size, embd_size, nobias=True)
-        self.query = L.Linear(embd_size, embd_size, nobias=True)
-        self.value = L.Linear(embd_size, embd_size, nobias=True)
-        self.proj = L.Linear(embd_size, embd_size, nobias=True)
+        init = initializers.Normal(0.02)
+        self.key = L.Linear(embd_size, embd_size, nobias=True, initialW=init)
+        self.query = L.Linear(embd_size, embd_size, nobias=True, initialW=init)
+        self.value = L.Linear(embd_size, embd_size, nobias=True, initialW=init)
+        self.proj = L.Linear(embd_size, embd_size, nobias=True, initialW=init)
         self._cache = None
         self._cache_key = None
         self._cache_len = 0
@@ -129,9 +131,10 @@ class FeedForward(chainermin.Chain):
         super().__init__()
         hidden_size = int(4 * embd_size * 2 / 3)
         self.dropout_ratio = dropout_ratio
-        self.w_gate = L.Linear(embd_size, hidden_size, nobias=True)
-        self.w_up = L.Linear(embd_size, hidden_size, nobias=True)
-        self.w_down = L.Linear(hidden_size, embd_size, nobias=True)
+        init = initializers.Normal(0.02)
+        self.w_gate = L.Linear(embd_size, hidden_size, nobias=True, initialW=init)
+        self.w_up = L.Linear(embd_size, hidden_size, nobias=True, initialW=init)
+        self.w_down = L.Linear(hidden_size, embd_size, nobias=True, initialW=init)
 
     def __call__(self, x):
         gate = F.silu(self.w_gate(x, n_batch_axes=2))
